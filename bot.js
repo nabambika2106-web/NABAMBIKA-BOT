@@ -1,75 +1,130 @@
 
-const {
-  default: makeWASocket,
+import makeWASocket, {
   useMultiFileAuthState,
-  DisconnectReason,
-} = require("@whiskeysockets/baileys");
+  DisconnectReason
+} from "@whiskeysockets/baileys";
 
-const { Boom } = require("@hapi/boom");
+const SESSION_PATH = "./sessions/nabambika";
 
 let socket = null;
-let connectionStatus = "disconnected";
-let pairingCode = null;
+let status = "disconnected";
+let ownerNumber = "";
+let qrReady = false;
+let qrWaiters = [];
 
-async function connectWhatsApp(phoneNumber) {
-  if (socket) {
-    throw new Error("WhatsApp is already connecting or connected");
-  }
+function notifyQRReady() {
+  qrReady = true;
+  for (const resolve of qrWaiters) resolve();
+  qrWaiters = [];
+}
 
-  const { state, saveCreds } = await useMultiFileAuthState(
-    "./sessions/nabambika"
-  );
+function waitForQR(timeout = 20000) {
+  if (qrReady) return Promise.resolve();
 
-  socket = makeWASocket({
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      qrWaiters = qrWaiters.filter(fn => fn !== done);
+      reject(new Error("WhatsApp connection timed out"));
+    }, timeout);
+
+    function done() {
+      clearTimeout(timer);
+      resolve();
+    }
+
+    qrWaiters.push(done);
+  });
+}
+
+export async function startBot() {
+  if (socket) return;
+
+  const { state, saveCreds } =
+    await useMultiFileAuthState(SESSION_PATH);
+
+  qrReady = false;
+  status = "connecting";
+
+  const sock = makeWASocket({
     auth: state,
     printQRInTerminal: false,
-    browser: ["NABAMBIKA", "Chrome", "1.0.0"],
+    browser: ["NABAMBIKA", "Chrome", "1.0.0"]
   });
 
-  socket.ev.on("creds.update", saveCreds);
+  socket = sock;
 
-  socket.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect } = update;
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", update => {
+    const { connection, qr, lastDisconnect } = update;
+
+    if (qr) notifyQRReady();
 
     if (connection === "open") {
-      connectionStatus = "connected";
-      pairingCode = null;
+      status = "connected";
     }
 
     if (connection === "close") {
-      connectionStatus = "disconnected";
-      socket = null;
+      status = "disconnected";
+
+      if (socket === sock) socket = null;
+
+      const code =
+        lastDisconnect?.error?.output?.statusCode;
+
+      if (code === DisconnectReason.loggedOut) {
+        console.log("WhatsApp session logged out.");
+      }
     }
   });
-
-  return {
-    status: connectionStatus,
-    message: "WhatsApp connection started",
-  };
 }
 
-function getConnectionStatus() {
-  return {
-    status: connectionStatus,
-    connected: connectionStatus === "connected",
-  };
-}
+export async function requestPairing(phone) {
+  const number = String(phone).replace(/\D/g, "");
 
-async function disconnectWhatsApp() {
-  if (socket) {
-    await socket.logout();
-    socket = null;
+  if (number.length < 10 || number.length > 15) {
+    throw new Error("Invalid phone number");
   }
 
-  connectionStatus = "disconnected";
-  pairingCode = null;
+  if (socket) {
+    throw new Error("A WhatsApp connection already exists");
+  }
+
+  ownerNumber = number;
+
+  await startBot();
+  await waitForQR();
+
+  if (!socket) {
+    throw new Error("WhatsApp socket unavailable");
+  }
+
+  if (socket.authState.creds.registered) {
+    throw new Error("WhatsApp is already registered");
+  }
+
+  const code = await socket.requestPairingCode(number);
+
+  return code;
+}
+
+export function getBotStatus() {
+  return {
+    status,
+    connected: status === "connected",
+    ownerConfigured: Boolean(ownerNumber)
+  };
+}
+
+export async function disconnectBot() {
+  const current = socket;
+  socket = null;
+  qrReady = false;
+  status = "disconnected";
+
+  if (current) {
+    await current.logout();
+  }
 
   return { status: "disconnected" };
 }
-
-module.exports = {
-  connectWhatsApp,
-  getConnectionStatus,
-  disconnectWhatsApp,
-};
-
