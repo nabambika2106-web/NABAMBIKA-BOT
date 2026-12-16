@@ -1,40 +1,83 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>NABAMBIKA Dashboard</title>
+
 <style>
 *{box-sizing:border-box}
+
 body{
- margin:0;padding:24px;
- background:#090909;color:white;
+ margin:0;
+ padding:24px;
+ background:#090909;
+ color:white;
  font-family:Arial,sans-serif;
 }
+
 header{
- padding:22px;border:1px solid #ffffff25;
+ padding:22px;
+ border:1px solid #ffffff25;
  border-radius:22px;
  background:linear-gradient(135deg,#260707,#111);
 }
-h1{color:#ff3030;letter-spacing:3px}
+
+h1{
+ color:#ff3030;
+ letter-spacing:3px;
+}
+
 .card{
- margin-top:18px;padding:20px;
+ margin-top:18px;
+ padding:20px;
  border:1px solid #ffffff25;
  border-radius:18px;
  background:#ffffff0b;
 }
-.status{color:#ff5555}
-button{
- padding:12px 18px;border:0;
+
+input{
+ width:100%;
+ padding:14px;
+ margin:10px 0;
+ border:1px solid #ffffff30;
  border-radius:12px;
- background:#e32636;color:white;
- font-weight:bold;
+ background:#151515;
+ color:white;
+ font-size:16px;
 }
+
+button{
+ padding:12px 18px;
+ border:0;
+ border-radius:12px;
+ background:#e32636;
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+
+button:disabled{
+ opacity:.5;
+}
+
+.status{
+ color:#ff5555;
+}
+
+#pairCode{
+ color:#ff3030;
+ font-size:25px;
+ font-weight:bold;
+ letter-spacing:4px;
+}
+
 small{color:#aaa}
 </style>
 </head>
+
 <body>
+
 <header>
 <h1>NABAMBIKA</h1>
 <p>Your Personal WhatsApp Assistant</p>
@@ -43,13 +86,38 @@ small{color:#aaa}
 
 <div class="card">
 <h3>WhatsApp Connection</h3>
-<p class="status" id="status">Disconnected</p>
+
+<p class="status" id="status">Checking...</p>
+
 <button onclick="checkStatus()">Refresh Status</button>
 </div>
 
 <div class="card">
+<h3>WhatsApp Pairing</h3>
+
+<input
+ id="phone"
+ type="tel"
+ inputmode="numeric"
+ maxlength="15"
+ placeholder="Enter number with country code"
+>
+
+<button id="pairButton" onclick="getPairingCode()">
+Get Pairing Code
+</button>
+
+<p id="message"></p>
+<p id="pairCode"></p>
+
+<small>Never share your pairing code with anyone.</small>
+</div>
+
+<div class="card">
 <h3>Command Manager</h3>
+
 <p id="commands">Loading...</p>
+
 <button onclick="loadCommands()">Refresh Commands</button>
 </div>
 
@@ -58,29 +126,76 @@ async function checkStatus(){
  try{
   const r=await fetch('/api/status');
   if(!r.ok) throw Error();
+
   const d=await r.json();
+
   document.getElementById('status').textContent=
   d.status || 'Disconnected';
+
  }catch{
   document.getElementById('status').textContent=
   'Server unavailable';
  }
 }
+
+async function getPairingCode(){
+ const phone=document.getElementById('phone').value.replace(/\D/g,'');
+ const button=document.getElementById('pairButton');
+ const message=document.getElementById('message');
+ const codeBox=document.getElementById('pairCode');
+
+ codeBox.textContent='';
+
+ if(phone.length<10 || phone.length>15){
+  message.textContent='Enter a valid number with country code.';
+  return;
+ }
+
+ button.disabled=true;
+ message.textContent='Requesting pairing code...';
+
+ try{
+  const r=await fetch('/api/pair',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({phone})
+  });
+
+  const d=await r.json();
+
+  if(!r.ok || !d.success){
+   throw Error(d.error || 'Pairing request failed');
+  }
+
+  codeBox.textContent=d.code;
+  message.textContent='Pairing code received.';
+
+ }catch(error){
+  message.textContent=error.message;
+ }finally{
+  button.disabled=false;
+ }
+}
+
 async function loadCommands(){
  try{
   const r=await fetch('/api/commands');
   if(!r.ok) throw Error();
+
   const d=await r.json();
+
   document.getElementById('commands').textContent=
   JSON.stringify(d);
+
  }catch{
   document.getElementById('commands').textContent=
   'Server unavailable';
  }
 }
+
 checkStatus();
 loadCommands();
 </script>
+
 </body>
 </html>
-
