@@ -1,1 +1,86 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NABAMBIKA Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:24px;
+ background:#090909;color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ padding:22px;border:1px solid #ffffff25;
+ border-radius:22px;
+ background:linear-gradient(135deg,#260707,#111);
+}
+h1{color:#ff3030;letter-spacing:3px}
+.card{
+ margin-top:18px;padding:20px;
+ border:1px solid #ffffff25;
+ border-radius:18px;
+ background:#ffffff0b;
+}
+.status{color:#ff5555}
+button{
+ padding:12px 18px;border:0;
+ border-radius:12px;
+ background:#e32636;color:white;
+ font-weight:bold;
+}
+small{color:#aaa}
+</style>
+</head>
+<body>
+<header>
+<h1>NABAMBIKA</h1>
+<p>Your Personal WhatsApp Assistant</p>
+<small>OWNER: MAJNU</small>
+</header>
+
+<div class="card">
+<h3>WhatsApp Connection</h3>
+<p class="status" id="status">Disconnected</p>
+<button onclick="checkStatus()">Refresh Status</button>
+</div>
+
+<div class="card">
+<h3>Command Manager</h3>
+<p id="commands">Loading...</p>
+<button onclick="loadCommands()">Refresh Commands</button>
+</div>
+
+<script>
+async function checkStatus(){
+ try{
+  const r=await fetch('/api/status');
+  if(!r.ok) throw Error();
+  const d=await r.json();
+  document.getElementById('status').textContent=
+  d.status || 'Disconnected';
+ }catch{
+  document.getElementById('status').textContent=
+  'Server unavailable';
+ }
+}
+async function loadCommands(){
+ try{
+  const r=await fetch('/api/commands');
+  if(!r.ok) throw Error();
+  const d=await r.json();
+  document.getElementById('commands').textContent=
+  JSON.stringify(d);
+ }catch{
+  document.getElementById('commands').textContent=
+  'Server unavailable';
+ }
+}
+checkStatus();
+loadCommands();
+</script>
+</body>
+</html>
+
